@@ -305,5 +305,39 @@ export function createAuthStore(filePath) {
         return { ok: true };
       });
     },
+
+    getProfile(userId) {
+      return enqueue(async () => {
+        const state = await readState();
+        const user = state.users.find((u) => u.id === userId);
+        if (!user) {
+          return null;
+        }
+        return (
+          user.profile ?? {
+            name: "",
+            email: "",
+            age: null,
+          }
+        );
+      });
+    },
+
+    updateProfile(userId, profile) {
+      return enqueue(async () => {
+        const state = await readState();
+        const user = state.users.find((u) => u.id === userId);
+        if (!user) {
+          return null;
+        }
+        user.profile = {
+          name: profile.name,
+          email: profile.email,
+          age: profile.age,
+        };
+        await saveState(state);
+        return user.profile;
+      });
+    },
   };
 }
