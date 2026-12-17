@@ -11,6 +11,7 @@ import {
   updateTodo,
 } from "./api.js";
 import AuthView from "./components/AuthView.jsx";
+import ContactSupport from "./components/ContactSupport.jsx";
 import "./App.css";
 
 const FILTERS = ["all", "active", "completed"];
@@ -212,7 +213,10 @@ export default function App() {
   if (!user) {
     return (
       <main className="page">
-        <AuthView onAuthenticated={setUser} />
+        <div className="page-stack">
+          <AuthView onAuthenticated={setUser} />
+          <ContactSupport />
+        </div>
       </main>
     );
   }
@@ -228,7 +232,8 @@ export default function App() {
 
   return (
     <main className="page">
-      <section className="card" aria-label="To-Do Application">
+      <div className="page-stack">
+        <section className="card" aria-label="To-Do Application">
         <header className="header header-row">
           <div>
             <h1>To-Do List</h1>
@@ -402,7 +407,9 @@ export default function App() {
             </button>
           </footer>
         )}
-      </section>
+        </section>
+        <ContactSupport />
+      </div>
     </main>
   );
 }

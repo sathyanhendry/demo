@@ -2,7 +2,9 @@ import express from "express";
 import cors from "cors";
 import {
   normalizePhone,
+  parseSupportMessage,
   parseTodoTitle,
+  validateEmail,
   validateUsername,
 } from "./validation.js";
 
@@ -26,6 +28,24 @@ export function createApp(store, authStore) {
 
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
+  });
+
+  // Public contact support endpoint for SPEC-3 so users can reach support
+  // from both the login/signup page and the authenticated todo workspace.
+  app.post("/api/support", (req, res) => {
+    const emailCheck = validateEmail(req.body?.email);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ error: emailCheck.error });
+    }
+    const messageCheck = parseSupportMessage(req.body?.message);
+    if (!messageCheck.valid) {
+      return res.status(400).json({ error: messageCheck.error });
+    }
+    return res.status(200).json({
+      ok: true,
+      email: emailCheck.email,
+      message: "Thank you! Our support team will contact in 24 hours.",
+    });
   });
 
   async function requireAuth(req, res, next) {
