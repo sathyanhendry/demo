@@ -87,3 +87,40 @@ export function parseSupportMessage(value) {
   }
   return { valid: true, message: trimmed };
 }
+
+/**
+ * Validates profile fields for SPEC-4: name and email are required; age is optional.
+ */
+export function validateProfile({ name, email, age }) {
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
+    return {
+      valid: false,
+      error: "Name is required and must be up to 100 characters.",
+    };
+  }
+  const emailCheck = validateEmail(email);
+  if (!emailCheck.valid) {
+    return { valid: false, error: emailCheck.error };
+  }
+
+  let parsedAge = null;
+  if (age !== undefined && age !== null && age !== "") {
+    const num = Number(age);
+    if (!Number.isInteger(num) || num < 0 || num > 150) {
+      return {
+        valid: false,
+        error: "Age must be a whole number between 0 and 150.",
+      };
+    }
+    parsedAge = num;
+  }
+
+  return {
+    valid: true,
+    profile: {
+      name: name.trim(),
+      email: emailCheck.email,
+      age: parsedAge,
+    },
+  };
+}

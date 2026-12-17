@@ -12,6 +12,7 @@ import {
 } from "./api.js";
 import AuthView from "./components/AuthView.jsx";
 import ContactSupport from "./components/ContactSupport.jsx";
+import ProfileView from "./components/ProfileView.jsx";
 import "./App.css";
 
 const FILTERS = ["all", "active", "completed"];
@@ -19,6 +20,7 @@ const FILTERS = ["all", "active", "completed"];
 export default function App() {
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(Boolean(getStoredToken()));
+  const [activeTab, setActiveTab] = useState("todos"); // "todos" | "profile"
 
   const [todos, setTodos] = useState([]);
   const [newTitle, setNewTitle] = useState("");
@@ -114,6 +116,7 @@ export default function App() {
     setUser(null);
     setTodos([]);
     setEditingId(null);
+    setActiveTab("todos");
     setError("");
   }
 
@@ -236,17 +239,43 @@ export default function App() {
         <section className="card" aria-label="To-Do Application">
         <header className="header header-row">
           <div>
-            <h1>To-Do List</h1>
+            <h1>{activeTab === "profile" ? "User Profile" : "To-Do List"}</h1>
             <p className="subtitle">Signed in as {user.username}</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-small btn-ghost"
-            onClick={handleLogout}
-          >
-            Log out
-          </button>
+          <div className="item-actions">
+            <button
+              type="button"
+              className={`filter-btn ${activeTab === "todos" ? "active" : ""}`}
+              onClick={() => setActiveTab("todos")}
+            >
+              Tasks
+            </button>
+            <button
+              type="button"
+              className={`filter-btn ${activeTab === "profile" ? "active" : ""}`}
+              onClick={() => setActiveTab("profile")}
+            >
+              Profile
+            </button>
+            <button
+              type="button"
+              className="btn btn-small btn-ghost"
+              onClick={handleLogout}
+            >
+              Log out
+            </button>
+          </div>
         </header>
+
+        {activeTab === "profile" ? (
+          <ProfileView
+            onAuthExpired={() => {
+              setStoredToken(null);
+              setUser(null);
+            }}
+          />
+        ) : (
+          <>
 
         <form className="add-form" onSubmit={handleAddTodo}>
           <input
@@ -406,6 +435,8 @@ export default function App() {
               Clear completed ({completedCount})
             </button>
           </footer>
+        )}
+          </>
         )}
         </section>
         <ContactSupport />

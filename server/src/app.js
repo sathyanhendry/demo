@@ -5,6 +5,7 @@ import {
   parseSupportMessage,
   parseTodoTitle,
   validateEmail,
+  validateProfile,
   validateUsername,
 } from "./validation.js";
 
@@ -208,6 +209,34 @@ export function createApp(store, authStore) {
 
   app.get("/api/auth/me", requireAuth, (req, res) => {
     res.json({ user: req.user });
+  });
+
+  app.get("/api/profile", requireAuth, async (req, res, next) => {
+    try {
+      const profile = await authStore.getProfile(req.user.id);
+      if (!profile) {
+        return res.status(404).json({ error: "User not found." });
+      }
+      return res.status(200).json({ profile });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.put("/api/profile", requireAuth, async (req, res, next) => {
+    try {
+      const check = validateProfile(req.body ?? {});
+      if (!check.valid) {
+        return res.status(400).json({ error: check.error });
+      }
+      const profile = await authStore.updateProfile(req.user.id, check.profile);
+      if (!profile) {
+        return res.status(404).json({ error: "User not found." });
+      }
+      return res.status(200).json({ profile });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   app.post("/api/auth/logout", requireAuth, async (req, res, next) => {

@@ -145,3 +145,20 @@ export async function sendSupportEmail({ email, message }) {
     body: JSON.stringify({ email, message }),
   });
 }
+
+export async function fetchProfile() {
+  const data = await request("/api/profile");
+  return data.profile;
+}
+
+export async function saveProfile({ name, email, age }) {
+  const data = await request("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      name,
+      email,
+      age: age === "" ? null : Number(age),
+    }),
+  });
+  return data.profile;
+}
