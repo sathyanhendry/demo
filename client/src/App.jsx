@@ -21,6 +21,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(Boolean(getStoredToken()));
   const [activeTab, setActiveTab] = useState("todos"); // "todos" | "profile"
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [todos, setTodos] = useState([]);
   const [newTitle, setNewTitle] = useState("");
@@ -112,12 +113,18 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await logout();
-    setUser(null);
-    setTodos([]);
-    setEditingId(null);
-    setActiveTab("todos");
-    setError("");
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      setUser(null);
+      setTodos([]);
+      setEditingId(null);
+      setActiveTab("todos");
+      setError("");
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   async function handleAddTodo(event) {
@@ -261,8 +268,9 @@ export default function App() {
               type="button"
               className="btn btn-small btn-ghost"
               onClick={handleLogout}
+              disabled={loggingOut}
             >
-              Log out
+              {loggingOut ? "Logging out..." : "Log out"}
             </button>
           </div>
         </header>

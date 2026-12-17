@@ -209,4 +209,50 @@ describe("SPEC-2 Login and Sign up API", () => {
     });
     assert.equal(newLogin.status, 200);
   });
+
+  it("TC-5-1 logout test - revokes bearer token and rejects subsequent authenticated requests", async () => {
+    const { verificationToken } = await verifyPhone("+14155552674");
+    const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: "logout_user",
+        phone: "+14155552674",
+        password: "password123",
+        verificationToken,
+      }),
+    });
+    assert.equal(signupRes.status, 201);
+    const { token } = await signupRes.json();
+
+    // Token works before logout
+    const meBefore = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(meBefore.status, 200);
+
+    // Logout revokes the active session token
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(logoutRes.status, 204);
+
+    // Revoked token is rejected on /api/auth/me, /api/todos, and /api/auth/logout
+    const meAfter = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(meAfter.status, 401);
+
+    const todosAfter = await fetch(`${baseUrl}/api/todos`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(todosAfter.status, 401);
+
+    const secondLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(secondLogout.status, 401);
+  });
 });
