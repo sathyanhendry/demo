@@ -1,0 +1,136 @@
+name: Run Targeted Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: AI SDLC Platform test_run UUID
+        required: true
+        type: string
+      ref:
+        description: Branch name or commit SHA
+        required: true
+        type: string
+      environment:
+        description: Target environment slug (optional)
+        required: false
+        default: ""
+        type: string
+      base_url:
+        description: Environment base URL for E2E runs (optional)
+        required: false
+        default: ""
+        type: string
+      test_filter:
+        description: Pipe-separated TC keys (empty runs all)
+        required: false
+        default: ""
+        type: string
+      layer:
+        description: Target layer (frontend, backend, e2e, or empty)
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  run-tests:
+    # Self-hosted runner lets CI reach the local AI SDLC Platform during the POC.
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Notify platform that CI run started
+        env:
+          PLATFORM_URL: ${{ secrets.PLATFORM_URL }}
+          PLATFORM_TOKEN: ${{ secrets.PLATFORM_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -c '
+          import json, os, urllib.request
+          url = f"{os.environ[\"PLATFORM_URL\"].rstrip(\"/\")}/api/v1/ingest/test-results"
+          body = json.dumps({
+              "run_id": os.environ["RUN_ID"],
+              "commit_sha": os.environ["GITHUB_SHA"],
+              "external_run_id": os.environ.get("GITHUB_RUN_ID") or None,
+              "run_url": os.environ.get("RUN_URL") or None,
+              "status": "started",
+          }).encode("utf-8")
+          req = urllib.request.Request(url, data=body, method="POST", headers={
+              "Authorization": f"Bearer {os.environ[\"PLATFORM_TOKEN\"]}",
+              "Content-Type": "application/json",
+          })
+          urllib.request.urlopen(req, timeout=15).read()
+          '
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Run targeted tests
+        run: |
+          set +e
+          SERVER_EXIT=0
+          CLIENT_EXIT=0
+          FILTER="${{ inputs.test_filter }}"
+          LAYER="${{ inputs.layer }}"
+
+          if [ "$LAYER" != "frontend" ] && [ "$LAYER" != "e2e" ]; then
+            if [ -n "$FILTER" ]; then
+              (cd server && node --test --test-name-pattern="$FILTER" --test-reporter=junit --test-reporter-destination=../server-junit.xml test/*.test.js)
+            else
+              (cd server && node --test --test-reporter=junit --test-reporter-destination=../server-junit.xml test/*.test.js)
+            fi
+            SERVER_EXIT=$?
+          fi
+
+          if [ "$LAYER" != "backend" ] && [ "$LAYER" != "e2e" ]; then
+            if [ -n "$FILTER" ]; then
+              (cd client && npx vitest run -t "$FILTER" --reporter=junit --outputFile=../client-junit.xml)
+            else
+              (cd client && npx vitest run --reporter=junit --outputFile=../client-junit.xml)
+            fi
+            CLIENT_EXIT=$?
+          fi
+          set -e
+
+          python3 -c '
+          import xml.etree.ElementTree as ET
+          merged = ET.Element("testsuites")
+          for path in ("server-junit.xml", "client-junit.xml"):
+              try:
+                  tree = ET.parse(path)
+              except FileNotFoundError:
+                  continue
+              root = tree.getroot()
+              if root.tag == "testsuites":
+                  merged.extend(list(root))
+              else:
+                  merged.append(root)
+          ET.ElementTree(merged).write("junit.xml", encoding="utf-8", xml_declaration=True)
+          '
+
+          if [ "$SERVER_EXIT" -ne 0 ] || [ "$CLIENT_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Report test results to AI SDLC Platform
+        if: always()
+        env:
+          PLATFORM_URL: ${{ secrets.PLATFORM_URL }}
+          PLATFORM_TOKEN: ${{ secrets.PLATFORM_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 scripts/report_results.py \
+            --junit junit.xml \
+            --run-id "${{ inputs.run_id }}" \
+            --environment "${{ inputs.environment }}"
