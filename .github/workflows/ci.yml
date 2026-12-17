@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test-and-audit:
+    # Self-hosted runner lets CI reach the local AI SDLC Platform during the POC.
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Run server and client tests with JUnit XML
+        id: tests
+        run: |
+          set +e
+          (cd server && node --test --test-reporter=junit --test-reporter-destination=../server-junit.xml test/*.test.js)
+          SERVER_EXIT=$?
+          (cd client && npx vitest run --reporter=junit --outputFile=../client-junit.xml)
+          CLIENT_EXIT=$?
+          set -e
+
+          python3 -c '
+          import xml.etree.ElementTree as ET
+          merged = ET.Element("testsuites")
+          for path in ("server-junit.xml", "client-junit.xml"):
+              try:
+                  tree = ET.parse(path)
+              except FileNotFoundError:
+                  continue
+              root = tree.getroot()
+              if root.tag == "testsuites":
+                  merged.extend(list(root))
+              else:
+                  merged.append(root)
+          ET.ElementTree(merged).write("junit.xml", encoding="utf-8", xml_declaration=True)
+          '
+
+          if [ "$SERVER_EXIT" -ne 0 ] || [ "$CLIENT_EXIT" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Report test results to AI SDLC Platform
+        if: always()
+        env:
+          PLATFORM_URL: ${{ secrets.PLATFORM_URL }}
+          PLATFORM_TOKEN: ${{ secrets.PLATFORM_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/report_results.py --junit junit.xml
+
+      - name: Run Guard audit and upload scorecard
+        if: always()
+        env:
+          PLATFORM_URL: ${{ secrets.PLATFORM_URL }}
+          PLATFORM_TOKEN: ${{ secrets.PLATFORM_TOKEN }}
+        run: |
+          SDLC_BIN="$(command -v sdlc || true)"
+          if [ -z "$SDLC_BIN" ] && [ -x "/Users/sathyanhendry/Documents/POC/backend/.venv/bin/sdlc" ]; then
+            SDLC_BIN="/Users/sathyanhendry/Documents/POC/backend/.venv/bin/sdlc"
+          fi
+          if [ -n "$SDLC_BIN" ]; then
+            "$SDLC_BIN" audit --path . --upload \
+              --url "$PLATFORM_URL" \
+              --token "$PLATFORM_TOKEN" \
+              --commit "${{ github.sha }}" \
+              --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          else
+            echo "sdlc CLI not found; skipping Guard upload."
+          fi

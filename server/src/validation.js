@@ -54,3 +54,36 @@ export function parseTodoTitle(value) {
   }
   return trimmed;
 }
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Validates and normalizes an email address for contact support submissions.
+ */
+export function validateEmail(value) {
+  if (typeof value !== "string") {
+    return { valid: false, error: "Email address must be a string." };
+  }
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 254 || !EMAIL_REGEX.test(trimmed)) {
+    return { valid: false, error: "Please enter a valid email address." };
+  }
+  return { valid: true, email: trimmed.toLowerCase() };
+}
+
+/**
+ * Validates and formats a support message body (1-1000 characters after trimming).
+ */
+export function parseSupportMessage(value) {
+  if (typeof value !== "string") {
+    return { valid: false, error: "Support message must be a string." };
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 1000) {
+    return {
+      valid: false,
+      error: "Support message must be between 1 and 1000 characters.",
+    };
+  }
+  return { valid: true, message: trimmed };
+}

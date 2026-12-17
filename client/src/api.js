@@ -138,3 +138,10 @@ export async function clearCompletedTodos() {
     method: "DELETE",
   });
 }
+
+export async function sendSupportEmail({ email, message }) {
+  return request("/api/support", {
+    method: "POST",
+    body: JSON.stringify({ email, message }),
+  });
+}

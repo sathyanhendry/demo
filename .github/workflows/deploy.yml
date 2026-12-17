@@ -1,0 +1,47 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment slug (test, uat, prod)
+        required: true
+        default: test
+      version:
+        description: Release version tag
+        required: true
+        default: v1.0.0
+
+jobs:
+  deploy:
+    # Self-hosted runner lets CI/deploy jobs reach the local platform during the POC.
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine environment and version
+        id: meta
+        run: |
+          ENV_NAME="${{ github.event.inputs.environment || 'test' }}"
+          VER="${{ github.event.inputs.version || github.sha }}"
+          echo "environment=$ENV_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy application
+        run: |
+          npm --prefix client run build
+          echo "Deploying ${{ steps.meta.outputs.version }} to ${{ steps.meta.outputs.environment }}"
+
+      - name: Report deployment to AI SDLC Platform
+        env:
+          PLATFORM_URL: ${{ secrets.PLATFORM_URL }}
+          PLATFORM_TOKEN: ${{ secrets.PLATFORM_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/report_deployment.py \
+            --environment "${{ steps.meta.outputs.environment }}" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --status succeeded
